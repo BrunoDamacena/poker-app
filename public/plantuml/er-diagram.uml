@@ -1,0 +1,27 @@
+@startuml
+!define Table(name,desc) class name as "desc" << (T,#FFAAAA) >>
+!define PrimaryKey(field) <b>field</b>
+!define ForeignKey(field) <i>field</i>
+
+Table(Deck, "Deck") {
+  PrimaryKey(id) : UUID
+  cards : Card[] // ordered list of remaining cards
+  created_at : datetime
+}
+
+Table(Game, "Game") {
+  PrimaryKey(id) : UUID
+  ForeignKey(deck_id) : UUID <<unique>>
+  created_at : datetime
+}
+
+Table(Hand, "Hand") {
+  PrimaryKey(id) : UUID
+  ForeignKey(game_id) : UUID
+  cards : Card[] // exactly 5 cards
+  created_at : datetime
+}
+
+Game ||--|| Deck : uses one
+Game ||--o{ Hand : contains many
+@enduml
