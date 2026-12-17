@@ -1,4 +1,5 @@
 import { Injectable, UnprocessableEntityException } from '@nestjs/common';
+import { randomInt } from 'node:crypto';
 import { Deck } from './entities/deck.entity';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
@@ -82,9 +83,11 @@ export class DeckService {
     return cards;
   }
 
+  // Fisher-Yates with a cryptographically secure source: Math.random is
+  // predictable, which is unacceptable for dealing cards.
   private shuffle(cards: Card[]): void {
     for (let i = cards.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+      const j = randomInt(i + 1);
       [cards[i], cards[j]] = [cards[j], cards[i]];
     }
   }
