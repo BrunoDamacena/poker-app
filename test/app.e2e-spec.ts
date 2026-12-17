@@ -136,6 +136,15 @@ describe('Poker API (e2e)', () => {
     await request(url).post('/decks?shuffled=yes').expect(400);
   });
 
+  it('rejects unknown fields', async () => {
+    await request(url).post('/decks?shufled=true').expect(400);
+    const deckId = await createDeck();
+    await request(url)
+      .post('/games')
+      .send({ deck_id: deckId, players: 2 })
+      .expect(400);
+  });
+
   it('shuffles an existing deck, keeping the same cards', async () => {
     const deckId = await createDeck();
     const body = read(

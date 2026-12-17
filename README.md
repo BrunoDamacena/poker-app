@@ -68,7 +68,7 @@ The evaluation lists the hands from strongest to weakest, and the ids of the win
 
 | Status | When                                                        |
 | ------ | ----------------------------------------------------------- |
-| `400`  | Malformed id or invalid input                               |
+| `400`  | Malformed id, invalid value or unknown field                |
 | `404`  | Unknown deck, game or hand                                  |
 | `409`  | The deck already belongs to another game                    |
 | `422`  | Fewer than five cards left, or fewer than two hands to rank |
