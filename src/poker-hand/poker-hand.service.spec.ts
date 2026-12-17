@@ -4,7 +4,7 @@ import { GameService } from 'src/game/game.service';
 import { DeckService } from 'src/deck/deck.service';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Hand } from './entities/hand.entity';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { mockDeck, mockGame, mockHand } from 'src/utils/test/mock-utils';
 import { faker } from '@faker-js/faker/.';
 import { NotFoundException } from '@nestjs/common';
@@ -15,7 +15,14 @@ describe('PokerHandService', () => {
   let deckService: jest.Mocked<DeckService>;
   let handRepo: jest.Mocked<Repository<Hand>>;
 
+  let manager: jest.Mocked<EntityManager>;
+
   beforeEach(async () => {
+    manager = {
+      create: jest.fn(),
+      save: jest.fn(),
+    } as unknown as jest.Mocked<EntityManager>;
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PokerHandService,
@@ -34,8 +41,9 @@ describe('PokerHandService', () => {
         {
           provide: getRepositoryToken(Hand),
           useValue: {
-            create: jest.fn(),
-            save: jest.fn(),
+            manager: {
+              transaction: jest.fn((run) => run(manager)),
+            },
             findAndCount: jest.fn(),
             findOneOrFail: jest.fn(),
           },
@@ -68,8 +76,8 @@ describe('PokerHandService', () => {
       // mocking units
       gameService.findById.mockResolvedValueOnce(game);
       deckService.drawCards.mockResolvedValueOnce(drawnCards);
-      handRepo.create.mockReturnValueOnce(hand);
-      handRepo.save.mockResolvedValueOnce(hand);
+      manager.create.mockReturnValueOnce(hand as never);
+      manager.save.mockResolvedValueOnce(hand);
 
       const response = await service.drawHand(gameId);
 

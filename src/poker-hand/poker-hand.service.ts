@@ -4,8 +4,6 @@ import { Hand } from './entities/hand.entity';
 import { Repository } from 'typeorm';
 import { GameService } from 'src/game/game.service';
 import handleDatabaseExceptions from 'src/utils/handle-database-exceptions';
-import { Game } from 'src/game/entities/game.entity';
-import { Card } from 'src/utils/card.enum';
 import { DeckService } from 'src/deck/deck.service';
 
 @Injectable()
@@ -25,9 +23,16 @@ export class PokerHandService {
 
   async drawHand(gameId: string): Promise<Hand> {
     const game = await this.gameService.findById(gameId);
-    const cards = await this.drawCardsFromGameDeck(game);
-    const hand = this.handRepo.create({ game, cards });
-    return this.handRepo.save(hand).catch((e) => handleDatabaseExceptions(e));
+    // One transaction: cards only leave the deck if the hand is also saved.
+    return this.handRepo.manager.transaction(async (manager) => {
+      const cards = await this.deckService.drawCards(
+        manager,
+        game.deck.id,
+        this.POKER_HAND_CARDS,
+      );
+      const hand = manager.create(Hand, { game, cards });
+      return manager.save(hand).catch((e) => handleDatabaseExceptions(e));
+    });
   }
 
   async getHands(gameId: string): Promise<[Hand[], number]> {
@@ -45,13 +50,5 @@ export class PokerHandService {
       })
       .catch((e) => handleDatabaseExceptions(e));
     return hand;
-  }
-
-  private async drawCardsFromGameDeck(game: Game): Promise<Array<Card>> {
-    const cardsDrawn = await this.deckService.drawCards(
-      game.deck,
-      this.POKER_HAND_CARDS,
-    );
-    return cardsDrawn;
   }
 }

@@ -108,6 +108,46 @@ describe('Poker API (e2e)', () => {
     expect(await remaining(deckId)).toBe(2);
   });
 
+  describe('concurrent requests', () => {
+    it('never deals the same card twice', async () => {
+      const { deckId, gameId } = await newGame('?shuffled=true');
+
+      const responses = await Promise.all(
+        Array.from({ length: 20 }, () => draw(gameId)),
+      );
+
+      const dealt = responses
+        .filter((response) => response.status === 201)
+        .flatMap((response) => response.body.cards.map(key));
+      expect(dealt).toHaveLength(50);
+      expect(new Set(dealt).size).toBe(50);
+      expect(
+        responses.filter((response) => response.status === 422),
+      ).toHaveLength(10);
+      expect(await remaining(deckId)).toBe(2);
+    });
+
+    it('does not put dealt cards back when a shuffle races a draw', async () => {
+      const { deckId, gameId } = await newGame();
+
+      await Promise.all(
+        Array.from({ length: 10 }, () => [
+          draw(gameId).expect(201),
+          request(url).patch(`/decks/${deckId}/shuffle`).expect(200),
+        ]).flat(),
+      );
+
+      expect(await remaining(deckId)).toBe(2);
+      const { body } = await request(url)
+        .get(`/games/${gameId}/hands`)
+        .expect(200);
+      const dealt = body.hands.flatMap((hand: { cards: Card[] }) =>
+        hand.cards.map(key),
+      );
+      expect(new Set(dealt).size).toBe(50);
+    });
+  });
+
   it('rejects unknown and malformed ids', async () => {
     await request(url).get(`/decks/${UNKNOWN_ID}`).expect(404);
     await request(url).get(`/games/${UNKNOWN_ID}`).expect(404);

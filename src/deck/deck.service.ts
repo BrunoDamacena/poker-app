@@ -1,7 +1,7 @@
 import { Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { Deck } from './entities/deck.entity';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { Card, Suit, Value } from '../utils/card.enum';
 import handleDatabaseExceptions from 'src/utils/handle-database-exceptions';
 import { DRAW_ERROR_MESSAGE } from 'src/utils/error-messages';
@@ -27,18 +27,43 @@ export class DeckService {
   }
 
   async shuffleDeckById(deckId: string): Promise<Deck> {
-    const deck = await this.findById(deckId);
-    this.shuffle(deck.cards);
-    return this.deckRepo.save(deck);
+    await this.deckRepo.manager.transaction(async (manager) => {
+      const deck = await this.lockDeck(manager, deckId);
+      this.shuffle(deck.cards);
+      await manager.update(Deck, { id: deckId }, { cards: deck.cards });
+    });
+    return this.findById(deckId);
   }
 
-  async drawCards(deck: Deck, numberOfCards: number): Promise<Array<Card>> {
+  /**
+   * Removes cards from the top of the deck. Must run inside a transaction, so
+   * that the caller can persist what it does with the cards atomically.
+   */
+  async drawCards(
+    manager: EntityManager,
+    deckId: string,
+    numberOfCards: number,
+  ): Promise<Array<Card>> {
+    const deck = await this.lockDeck(manager, deckId);
     if (deck.cards.length < numberOfCards) {
       throw new UnprocessableEntityException(DRAW_ERROR_MESSAGE);
     }
     const cards = deck.cards.splice(0, numberOfCards);
-    await this.deckRepo.update({ id: deck.id }, { cards: deck.cards });
+    await manager.update(Deck, { id: deckId }, { cards: deck.cards });
     return cards;
+  }
+
+  /**
+   * SELECT ... FOR UPDATE: other transactions that want to change this deck
+   * wait until this one ends, so they never act on stale cards.
+   */
+  private lockDeck(manager: EntityManager, deckId: string): Promise<Deck> {
+    return manager
+      .findOneOrFail(Deck, {
+        where: { id: deckId },
+        lock: { mode: 'pessimistic_write' },
+      })
+      .catch((e) => handleDatabaseExceptions(e));
   }
 
   private generateStarterDeck(shuffled: boolean): Array<Card> {

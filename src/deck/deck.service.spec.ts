@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { DeckService } from './deck.service';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Deck } from './entities/deck.entity';
-import { Repository, UpdateResult } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { faker } from '@faker-js/faker';
 import {
   NotFoundException,
@@ -16,7 +16,14 @@ describe('DeckService', () => {
   let service: DeckService;
   let deckRepo: jest.Mocked<Repository<Deck>>;
 
+  let manager: jest.Mocked<EntityManager>;
+
   beforeEach(async () => {
+    manager = {
+      findOneOrFail: jest.fn(),
+      update: jest.fn(),
+    } as unknown as jest.Mocked<EntityManager>;
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         DeckService,
@@ -26,7 +33,9 @@ describe('DeckService', () => {
             findOneOrFail: jest.fn(),
             create: jest.fn(),
             save: jest.fn(),
-            update: jest.fn(),
+            manager: {
+              transaction: jest.fn((run) => run(manager)),
+            },
           },
         },
       ],
@@ -68,33 +77,41 @@ describe('DeckService', () => {
   });
 
   describe('DeckService.drawCards', () => {
-    it('should draw n cards from deck', async () => {
+    it('should lock the deck and draw n cards from the top', async () => {
       const deck = mockDeck(deckId, true);
       const cards = mockCards();
       const drawn = faker.number.int({ min: 1, max: cards.length });
-      deckRepo.update.mockResolvedValueOnce({} as UpdateResult);
+      manager.findOneOrFail.mockResolvedValueOnce(deck);
 
-      const cardsDrawn = await service.drawCards(deck, drawn);
-      expect(cardsDrawn).toHaveLength(drawn);
-      expect(deck.cards).toHaveLength(mockCards().length - drawn);
-      expect(cardsDrawn).toStrictEqual(cards.splice(0, drawn));
+      const cardsDrawn = await service.drawCards(manager, deckId, drawn);
+
+      expect(manager.findOneOrFail).toHaveBeenCalledWith(Deck, {
+        where: { id: deckId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      expect(cardsDrawn).toStrictEqual(cards.slice(0, drawn));
+      expect(manager.update).toHaveBeenCalledWith(
+        Deck,
+        { id: deckId },
+        { cards: cards.slice(drawn) },
+      );
     });
 
     it('should throw UnprocessableEntity if theres less cards on the deck that its requested to be drawn', async () => {
-      const deck = mockDeck(deckId, true);
-      const cards = mockCards();
-      const drawn = faker.number.int({ min: cards.length + 1 });
-      await expect(service.drawCards(deck, drawn)).rejects.toThrow(
-        UnprocessableEntityException,
-      );
+      manager.findOneOrFail.mockResolvedValueOnce(mockDeck(deckId, true));
+
+      await expect(
+        service.drawCards(manager, deckId, mockCards().length + 1),
+      ).rejects.toThrow(UnprocessableEntityException);
+      expect(manager.update).not.toHaveBeenCalled();
     });
   });
 
   describe('DeckService.shuffleDeckById', () => {
     it('should shuffle deck', async () => {
       const deck = mockDeck(deckId, true);
+      manager.findOneOrFail.mockResolvedValueOnce(deck);
       deckRepo.findOneOrFail.mockResolvedValueOnce(deck);
-      deckRepo.save.mockResolvedValueOnce(deck);
       const response = await service.shuffleDeckById(deck.id);
       const sameLenght = deck.cards.length === response.cards.length;
       const differentOrder = deck.cards.some((item, i) => response[i] !== item);
