@@ -86,6 +86,32 @@ describe('Poker API (e2e)', () => {
     expect(evaluation.hands[0].rank).toBe('Straight Flush');
   });
 
+  it.each([
+    ['', false],
+    ['?shuffled=false', false],
+    ['?shuffled=0', false],
+    ['?shuffled=true', true],
+    ['?shuffled=1', true],
+  ])('creates a deck with "%s", shuffled: %s', async (query, shuffled) => {
+    const { gameId } = await newGame(query);
+    const hands = [
+      (await draw(gameId).expect(201)).body,
+      (await draw(gameId).expect(201)).body,
+    ];
+    const ordered = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10'].map(
+      (value) => `${value}-hearts`,
+    );
+
+    const dealt = hands.flatMap((hand) => hand.cards.map(key));
+
+    // The chance of a shuffle keeping the top ten cards in place is negligible.
+    expect(dealt.join() !== ordered.join()).toBe(shuffled);
+  });
+
+  it('rejects a shuffled value that is not a boolean', async () => {
+    await request(url).post('/decks?shuffled=yes').expect(400);
+  });
+
   it('shuffles an existing deck, keeping the same cards', async () => {
     const deckId = await createDeck();
     const { body } = await request(url)
