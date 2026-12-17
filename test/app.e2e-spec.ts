@@ -1,47 +1,118 @@
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import {
+  PostgreSqlContainer,
+  StartedPostgreSqlContainer,
+} from '@testcontainers/postgresql';
 import * as request from 'supertest';
-import { App } from 'supertest/types';
-import { AppModule } from '../src/app.module';
-import { HealthModule } from '../src/health/health.module';
+import { configureApp } from '../src/app.setup';
 
-describe('App (e2e)', () => {
-  let app: INestApplication<App>;
+const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
 
-  beforeEach(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule, HealthModule],
+type Card = { suit: string; value: string };
+const key = (card: Card) => `${card.value}-${card.suit}`;
+
+describe('Poker API (e2e)', () => {
+  let database: StartedPostgreSqlContainer;
+  let app: INestApplication;
+  let url: string;
+
+  beforeAll(async () => {
+    database = await new PostgreSqlContainer('postgres:16').start();
+    process.env.DB_HOST = database.getHost();
+    process.env.DB_PORT = String(database.getPort());
+    process.env.DB_USER = database.getUsername();
+    process.env.DB_PASSWORD = database.getPassword();
+    process.env.DB_NAME = database.getDatabase();
+
+    // Imported here because the database config reads the environment on load.
+    const { AppModule } = await import('../src/app.module');
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
     }).compile();
+    app = moduleRef.createNestApplication();
+    configureApp(app);
+    await app.listen(0);
+    url = await app.getUrl();
+  }, 180_000);
 
-    app = moduleFixture.createNestApplication();
-    await app.init();
+  afterAll(async () => {
+    await app?.close();
+    await database?.stop();
   });
 
-  it('/ (GET)', () => {
-    return request(app.getHttpServer())
-      .get('/')
-      .expect(200)
-      .expect('Hello World!');
+  const createDeck = async (query = ''): Promise<string> =>
+    (await request(url).post(`/decks${query}`).expect(201)).body.id;
+  const createGame = async (deckId: string): Promise<string> =>
+    (await request(url).post('/games').send({ deck_id: deckId }).expect(201))
+      .body.id;
+  const newGame = async (query = '') => {
+    const deckId = await createDeck(query);
+    return { deckId, gameId: await createGame(deckId) };
+  };
+  const draw = (gameId: string) => request(url).post(`/games/${gameId}/hands`);
+  const remaining = async (deckId: string): Promise<number> =>
+    (await request(url).get(`/decks/${deckId}`).expect(200)).body
+      .remaining_cards;
+
+  it('reports the database as healthy', async () => {
+    const { body } = await request(url).get('/health').expect(200);
+    expect(body.status).toBe('ok');
   });
 
-  it('/health (GET)', () => {
-    const expected = {
-      status: 'ok',
-      info: {
-        database: {
-          status: 'up',
-        },
-      },
-      error: {},
-      details: {
-        database: {
-          status: 'up',
-        },
-      },
-    };
-    return request(app.getHttpServer())
-      .get('/health')
-      .expect(200)
-      .expect(expected);
+  it('plays a game from deck to winner', async () => {
+    const { deckId, gameId } = await newGame();
+
+    const first = (await draw(gameId).expect(201)).body;
+    await request(url).get(`/games/${gameId}/evaluation`).expect(422);
+    const second = (await draw(gameId).expect(201)).body;
+
+    // An unshuffled deck starts with the hearts, from the ace upwards.
+    expect(first.cards.map(key)).toEqual(
+      ['A', '2', '3', '4', '5'].map((value) => `${value}-hearts`),
+    );
+    expect(await remaining(deckId)).toBe(42);
+
+    const hands = (await request(url).get(`/games/${gameId}/hands`).expect(200))
+      .body;
+    expect(hands.amount).toBe(2);
+    await request(url).get(`/games/${gameId}/hands/${second.id}`).expect(200);
+
+    const evaluation = (
+      await request(url).get(`/games/${gameId}/evaluation`).expect(200)
+    ).body;
+    // 6 to 10 of hearts beats ace to 5 of hearts.
+    expect(evaluation.winners).toEqual([second.id]);
+    expect(evaluation.hands[0].rank).toBe('Straight Flush');
+  });
+
+  it('shuffles an existing deck, keeping the same cards', async () => {
+    const deckId = await createDeck();
+    const { body } = await request(url)
+      .patch(`/decks/${deckId}/shuffle`)
+      .expect(200);
+    expect(body.remaining_cards).toBe(52);
+  });
+
+  it('allows one game per deck', async () => {
+    const { deckId } = await newGame();
+    await request(url).post('/games').send({ deck_id: deckId }).expect(409);
+  });
+
+  it('stops dealing when fewer than five cards remain', async () => {
+    const { deckId, gameId } = await newGame();
+    for (let i = 0; i < 10; i++) {
+      await draw(gameId).expect(201);
+    }
+    await draw(gameId).expect(422);
+    expect(await remaining(deckId)).toBe(2);
+  });
+
+  it('rejects unknown and malformed ids', async () => {
+    await request(url).get(`/decks/${UNKNOWN_ID}`).expect(404);
+    await request(url).get(`/games/${UNKNOWN_ID}`).expect(404);
+    await draw(UNKNOWN_ID).expect(404);
+    await request(url).get('/decks/nope').expect(400);
+    await request(url).post('/games').send({ deck_id: 'nope' }).expect(400);
   });
 });
