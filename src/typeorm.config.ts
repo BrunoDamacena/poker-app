@@ -2,6 +2,7 @@ import { TypeOrmModuleOptions } from '@nestjs/typeorm';
 import { Deck } from 'src/deck/entities/deck.entity';
 import { Game } from 'src/game/entities/game.entity';
 import { Hand } from 'src/poker-hand/entities/hand.entity';
+import { InitialSchema1797548335806 } from 'src/migrations/1797548335806-initial-schema';
 
 const DEFAULT_POSTGRES_PORT = 5432;
 
@@ -13,5 +14,8 @@ export const typeOrmConfig: TypeOrmModuleOptions = {
   password: process.env.DB_PASSWORD || 'pokerapppassword',
   database: process.env.DB_NAME || 'poker_app',
   entities: [Deck, Game, Hand],
-  synchronize: process.env.NODE_ENV !== 'prod',
+  // The schema only changes through migrations, applied when the app starts.
+  migrations: [InitialSchema1797548335806],
+  migrationsRun: true,
+  synchronize: false,
 };

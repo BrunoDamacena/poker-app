@@ -5,6 +5,7 @@ import {
   StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
 import * as request from 'supertest';
+import { DataSource } from 'typeorm';
 import { configureApp } from '../src/app.setup';
 
 const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
@@ -67,6 +68,15 @@ describe('Poker API (e2e)', () => {
   const remaining = async (deckId: string): Promise<number> =>
     read(await request(url).get(`/decks/${deckId}`).expect(200))
       .remaining_cards;
+
+  it('has a migration for every entity change', async () => {
+    const pending = await app
+      .get(DataSource)
+      .driver.createSchemaBuilder()
+      .log();
+
+    expect(pending.upQueries.map(({ query }) => query)).toEqual([]);
+  });
 
   it('reports the database as healthy', async () => {
     const body = read(await request(url).get('/health').expect(200));

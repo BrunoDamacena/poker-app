@@ -136,8 +136,21 @@ yarn test:e2e   # end-to-end tests (needs Docker)
 yarn test:cov   # coverage
 ```
 
+## Database migrations
+
+The schema changes only through migrations, which the app applies on startup. After changing an
+entity, generate a migration and add its class to `src/typeorm.config.ts`:
+
+```bash
+yarn migration:generate src/migrations/DescribeTheChange
+```
+
+An end-to-end test fails if the entities and migrations no longer match. A database created before
+migrations existed has to be recreated once, which deletes its data: `docker compose down -v`.
+
 ## Known limitations
 
-- The schema is created by TypeORM's `synchronize`; there are no migrations yet.
+- Migrations run when the app starts. With several instances, they should run once as a release
+  step instead.
 - No authentication: any client can see the hands of any game.
 - Dealing is not idempotent, so a retried request deals a new hand.
