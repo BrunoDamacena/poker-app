@@ -42,7 +42,9 @@ describe('PokerHandService', () => {
           provide: getRepositoryToken(Hand),
           useValue: {
             manager: {
-              transaction: jest.fn((run) => run(manager)),
+              transaction: jest.fn((run: (m: EntityManager) => unknown) =>
+                run(manager),
+              ),
             },
             findAndCount: jest.fn(),
             findOneOrFail: jest.fn(),

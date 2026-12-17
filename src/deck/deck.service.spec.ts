@@ -17,11 +17,15 @@ describe('DeckService', () => {
   let deckRepo: jest.Mocked<Repository<Deck>>;
 
   let manager: jest.Mocked<EntityManager>;
+  let lockedFind: jest.Mock;
+  let update: jest.Mock;
 
   beforeEach(async () => {
+    lockedFind = jest.fn();
+    update = jest.fn();
     manager = {
-      findOneOrFail: jest.fn(),
-      update: jest.fn(),
+      findOneOrFail: lockedFind,
+      update,
     } as unknown as jest.Mocked<EntityManager>;
 
     const module: TestingModule = await Test.createTestingModule({
@@ -34,7 +38,9 @@ describe('DeckService', () => {
             create: jest.fn(),
             save: jest.fn(),
             manager: {
-              transaction: jest.fn((run) => run(manager)),
+              transaction: jest.fn((run: (m: EntityManager) => unknown) =>
+                run(manager),
+              ),
             },
           },
         },
@@ -81,16 +87,16 @@ describe('DeckService', () => {
       const deck = mockDeck(deckId, true);
       const cards = mockCards();
       const drawn = faker.number.int({ min: 1, max: cards.length });
-      manager.findOneOrFail.mockResolvedValueOnce(deck);
+      lockedFind.mockResolvedValueOnce(deck);
 
       const cardsDrawn = await service.drawCards(manager, deckId, drawn);
 
-      expect(manager.findOneOrFail).toHaveBeenCalledWith(Deck, {
+      expect(lockedFind).toHaveBeenCalledWith(Deck, {
         where: { id: deckId },
         lock: { mode: 'pessimistic_write' },
       });
       expect(cardsDrawn).toStrictEqual(cards.slice(0, drawn));
-      expect(manager.update).toHaveBeenCalledWith(
+      expect(update).toHaveBeenCalledWith(
         Deck,
         { id: deckId },
         { cards: cards.slice(drawn) },
@@ -98,19 +104,19 @@ describe('DeckService', () => {
     });
 
     it('should throw UnprocessableEntity if theres less cards on the deck that its requested to be drawn', async () => {
-      manager.findOneOrFail.mockResolvedValueOnce(mockDeck(deckId, true));
+      lockedFind.mockResolvedValueOnce(mockDeck(deckId, true));
 
       await expect(
         service.drawCards(manager, deckId, mockCards().length + 1),
       ).rejects.toThrow(UnprocessableEntityException);
-      expect(manager.update).not.toHaveBeenCalled();
+      expect(update).not.toHaveBeenCalled();
     });
   });
 
   describe('DeckService.shuffleDeckById', () => {
     it('should shuffle deck', async () => {
       const deck = mockDeck(deckId, true);
-      manager.findOneOrFail.mockResolvedValueOnce(deck);
+      lockedFind.mockResolvedValueOnce(deck);
       deckRepo.findOneOrFail.mockResolvedValueOnce(deck);
       const response = await service.shuffleDeckById(deck.id);
       const sameLenght = deck.cards.length === response.cards.length;

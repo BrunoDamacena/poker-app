@@ -12,6 +12,18 @@ const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
 type Card = { suit: string; value: string };
 const key = (card: Card) => `${card.value}-${card.suit}`;
 
+// The parts of the response bodies that the tests read.
+interface Body {
+  id: string;
+  status: string;
+  amount: number;
+  remaining_cards: number;
+  cards: Card[];
+  winners: string[];
+  hands: { rank: string; cards: Card[] }[];
+}
+const read = (response: { body: unknown }) => response.body as Body;
+
 describe('Poker API (e2e)', () => {
   let database: StartedPostgreSqlContainer;
   let app: INestApplication;
@@ -42,30 +54,31 @@ describe('Poker API (e2e)', () => {
   });
 
   const createDeck = async (query = ''): Promise<string> =>
-    (await request(url).post(`/decks${query}`).expect(201)).body.id;
+    read(await request(url).post(`/decks${query}`).expect(201)).id;
   const createGame = async (deckId: string): Promise<string> =>
-    (await request(url).post('/games').send({ deck_id: deckId }).expect(201))
-      .body.id;
+    read(
+      await request(url).post('/games').send({ deck_id: deckId }).expect(201),
+    ).id;
   const newGame = async (query = '') => {
     const deckId = await createDeck(query);
     return { deckId, gameId: await createGame(deckId) };
   };
   const draw = (gameId: string) => request(url).post(`/games/${gameId}/hands`);
   const remaining = async (deckId: string): Promise<number> =>
-    (await request(url).get(`/decks/${deckId}`).expect(200)).body
+    read(await request(url).get(`/decks/${deckId}`).expect(200))
       .remaining_cards;
 
   it('reports the database as healthy', async () => {
-    const { body } = await request(url).get('/health').expect(200);
+    const body = read(await request(url).get('/health').expect(200));
     expect(body.status).toBe('ok');
   });
 
   it('plays a game from deck to winner', async () => {
     const { deckId, gameId } = await newGame();
 
-    const first = (await draw(gameId).expect(201)).body;
+    const first = read(await draw(gameId).expect(201));
     await request(url).get(`/games/${gameId}/evaluation`).expect(422);
-    const second = (await draw(gameId).expect(201)).body;
+    const second = read(await draw(gameId).expect(201));
 
     // An unshuffled deck starts with the hearts, from the ace upwards.
     expect(first.cards.map(key)).toEqual(
@@ -73,14 +86,15 @@ describe('Poker API (e2e)', () => {
     );
     expect(await remaining(deckId)).toBe(42);
 
-    const hands = (await request(url).get(`/games/${gameId}/hands`).expect(200))
-      .body;
+    const hands = read(
+      await request(url).get(`/games/${gameId}/hands`).expect(200),
+    );
     expect(hands.amount).toBe(2);
     await request(url).get(`/games/${gameId}/hands/${second.id}`).expect(200);
 
-    const evaluation = (
-      await request(url).get(`/games/${gameId}/evaluation`).expect(200)
-    ).body;
+    const evaluation = read(
+      await request(url).get(`/games/${gameId}/evaluation`).expect(200),
+    );
     // 6 to 10 of hearts beats ace to 5 of hearts.
     expect(evaluation.winners).toEqual([second.id]);
     expect(evaluation.hands[0].rank).toBe('Straight Flush');
@@ -95,8 +109,8 @@ describe('Poker API (e2e)', () => {
   ])('creates a deck with "%s", shuffled: %s', async (query, shuffled) => {
     const { gameId } = await newGame(query);
     const hands = [
-      (await draw(gameId).expect(201)).body,
-      (await draw(gameId).expect(201)).body,
+      read(await draw(gameId).expect(201)),
+      read(await draw(gameId).expect(201)),
     ];
     const ordered = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10'].map(
       (value) => `${value}-hearts`,
@@ -114,9 +128,9 @@ describe('Poker API (e2e)', () => {
 
   it('shuffles an existing deck, keeping the same cards', async () => {
     const deckId = await createDeck();
-    const { body } = await request(url)
-      .patch(`/decks/${deckId}/shuffle`)
-      .expect(200);
+    const body = read(
+      await request(url).patch(`/decks/${deckId}/shuffle`).expect(200),
+    );
     expect(body.remaining_cards).toBe(52);
   });
 
@@ -144,7 +158,7 @@ describe('Poker API (e2e)', () => {
 
       const dealt = responses
         .filter((response) => response.status === 201)
-        .flatMap((response) => response.body.cards.map(key));
+        .flatMap((response) => read(response).cards.map(key));
       expect(dealt).toHaveLength(50);
       expect(new Set(dealt).size).toBe(50);
       expect(
@@ -164,12 +178,10 @@ describe('Poker API (e2e)', () => {
       );
 
       expect(await remaining(deckId)).toBe(2);
-      const { body } = await request(url)
-        .get(`/games/${gameId}/hands`)
-        .expect(200);
-      const dealt = body.hands.flatMap((hand: { cards: Card[] }) =>
-        hand.cards.map(key),
+      const body = read(
+        await request(url).get(`/games/${gameId}/hands`).expect(200),
       );
+      const dealt = body.hands.flatMap((hand) => hand.cards.map(key));
       expect(new Set(dealt).size).toBe(50);
     });
   });

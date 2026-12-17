@@ -37,9 +37,7 @@ export class HandEvaluationResponseDto {
     type: [String],
     format: 'uuid',
     description: 'List of IDs of the winning hands',
-    example: [
-      '123e4567-e89b-12d3-a456-42661417400',
-    ],
+    example: ['123e4567-e89b-12d3-a456-42661417400'],
   })
   winners: string[];
 
