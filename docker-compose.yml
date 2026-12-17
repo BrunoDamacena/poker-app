@@ -1,13 +1,11 @@
-version: '3.8'
-
+# Local use only: the database password below is not a secret.
 services:
   api:
     build: .
     container_name: poker-app
     ports:
-      - '3000:3000'
+      - '127.0.0.1:3000:3000'
     environment:
-      NODE_ENV: local
       PORT: 3000
       DB_HOST: postgres
       DB_PORT: 5432
@@ -15,19 +13,30 @@ services:
       DB_PASSWORD: pokerapppassword
       DB_NAME: poker_app
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/health']
+      interval: 10s
+      retries: 5
+    restart: unless-stopped
 
   postgres:
     image: postgres:16
-    restart: always
+    restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: pokerapppassword
       POSTGRES_DB: poker_app
     ports:
-      - "5432:5432"
+      - '127.0.0.1:5432:5432'
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP, so it stays unhealthy during first-time initialisation.
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres', '-d', 'poker_app']
+      interval: 2s
+      retries: 30
 
 volumes:
   postgres_data:
