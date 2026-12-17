@@ -21,7 +21,9 @@
     "typeorm": "node -r ts-node/register -r tsconfig-paths/register node_modules/typeorm/cli.js -d src/data-source.ts",
     "migration:generate": "yarn typeorm migration:generate",
     "migration:run": "yarn typeorm migration:run",
-    "migration:revert": "yarn typeorm migration:revert"
+    "migration:revert": "yarn typeorm migration:revert",
+    "lint:check": "eslint \"{src,test}/**/*.ts\"",
+    "typecheck": "tsc --noEmit --incremental false"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",

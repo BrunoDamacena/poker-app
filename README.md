@@ -1,5 +1,7 @@
 # Poker Hand Evaluation API
 
+![CI](https://github.com/BrunoDamacena/poker-app/actions/workflows/ci.yml/badge.svg)
+
 A REST API that deals five-card poker hands and decides which one wins, built with NestJS, TypeORM
 and PostgreSQL.
 
