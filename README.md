@@ -1,190 +1,143 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Poker Hand Evaluation API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+A REST API that deals five-card poker hands and decides which one wins, built with NestJS, TypeORM
+and PostgreSQL.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+- Deals from a standard 52-card deck, with no jokers or wild cards
+- Ranks any number of hands, with full tie-breaking
+- Never deals the same card twice, even under concurrent requests
 
-# ♠️ Poker Hand Evaluation API
+## Run it
 
-This project provides a RESTful backend API for simulating poker games. It supports the creation of decks, shuffling, managing games, drawing hands, and evaluating multiple hands based on standard 5-card poker rules.
+```bash
+docker compose up --build
+```
 
----
+The API listens on <http://localhost:3000> and its OpenAPI docs are at
+<http://localhost:3000/api>. Ports 3000 and 5432 must be free.
 
-## 🚀 Features
+## Play a game
 
-- Create and manage 52-card decks of cards
-- Shuffle decks of cards
-- Create games using unique decks
-- Draw 5-card hands from decks in a game
-- Evaluate N hands in a game and determine the winner(s)
-- RESTful API with clear separation of concerns
+```bash
+# 1. Create a shuffled deck, which returns its id
+curl -X POST "localhost:3000/decks?shuffled=true"
 
----
+# 2. Start a game with that deck
+curl -X POST localhost:3000/games -H "Content-Type: application/json" -d '{"deck_id": "<deckId>"}'
 
-## 📦 Entities
+# 3. Deal two or more hands
+curl -X POST localhost:3000/games/<gameId>/hands
+curl -X POST localhost:3000/games/<gameId>/hands
 
-- **Deck**: A standard 52-card deck. Can be shuffled.
-- **Game**: Represents a game session tied to a specific deck.
-- **Hand**: A 5-card draw, created within a game.
+# 4. Find the winner
+curl localhost:3000/games/<gameId>/evaluation
+```
 
----
-
-## 🛣️ REST API Overview
-
-### Swagger
-Swagger documentation is set up at this project. You can access it at [localhost:3000/api](localhost:3000/api) when the application is up and running.
-
-### ER Diagram
-![ER Diagram](public/images/er-diagram.png)
-
-### Sequence Diagram
-![Sequence Diagram](public/images/sequence-diagram.png)
-
-### Decks
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `POST` | `/decks` | Create a new unshuffled deck |
-| `POST` | `/decks?shuffled=true` | Create a new shuffled deck |
-| `PATCH` | `/decks/{deck_id}/shuffle` | Shuffle the deck |
-| `GET` | `/decks/{deck_id}` | Get deck info |
-
-### Games
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `POST` | `/games` | Create a new game using a deck |
-| `GET` | `/games/{game_id}` | Get game info |
-
-### Hands
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `POST` | `/games/{game_id}/hands` | Draw a 5-card hand from the game's deck |
-| `GET` | `/games/{game_id}/hands` | List all hands in the game |
-
-### Evaluation
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `GET` | `/games/{game_id}/evaluation` | Get evaluation of all hands and determine winners |
-
----
-
-## 🔍 Poker Hand Ranking
-
-The following standard 5-card poker hand ranks are supported, in increasing strength:
-
-1. High Card  
-2. One Pair  
-3. Two Pair  
-4. Three of a Kind  
-5. Straight  
-6. Flush  
-7. Full House  
-8. Four of a Kind  
-9. Straight Flush  
-10. Royal Flush
-
-Tie-breakers are resolved using high card rules and kickers.
-
----
-
-## ⚠️ Error Handling
-
-All errors follow a standard JSON structure:
+The evaluation lists the hands from strongest to weakest, and the ids of the winners:
 
 ```json
 {
-  "error": "ErrorCode",
-  "statusCode": 4xx,
-  "message": "Descriptive message"
+  "hands": [
+    {
+      "id": "…",
+      "rank": "Two Pair",
+      "cards": [{ "suit": "hearts", "value": "K" }, "…"]
+    },
+    { "id": "…", "rank": "High Card", "cards": ["…"] }
+  ],
+  "winners": ["…"]
 }
 ```
 
-## Project setup (using Docker)
+## Endpoints
 
-```bash
-$ docker compose build
+| Method  | Path                             | Description                                |
+| ------- | -------------------------------- | ------------------------------------------ |
+| `POST`  | `/decks?shuffled=true\|false`    | Create a deck (unshuffled by default)      |
+| `GET`   | `/decks/{deckId}`                | Show a deck and how many cards remain      |
+| `PATCH` | `/decks/{deckId}/shuffle`        | Shuffle the remaining cards                |
+| `POST`  | `/games`                         | Start a game with a deck (`{ "deck_id" }`) |
+| `GET`   | `/games/{gameId}`                | Show a game and its hands                  |
+| `POST`  | `/games/{gameId}/hands`          | Deal a five-card hand                      |
+| `GET`   | `/games/{gameId}/hands`          | List the hands of a game                   |
+| `GET`   | `/games/{gameId}/hands/{handId}` | Show one hand                              |
+| `GET`   | `/games/{gameId}/evaluation`     | Rank the hands and name the winners        |
+| `GET`   | `/health`                        | Check the API and its database             |
+
+| Status | When                                                        |
+| ------ | ----------------------------------------------------------- |
+| `400`  | Malformed id or invalid input                               |
+| `404`  | Unknown deck, game or hand                                  |
+| `409`  | The deck already belongs to another game                    |
+| `422`  | Fewer than five cards left, or fewer than two hands to rank |
+
+## Rules
+
+Hands follow the standard
+[list of poker hands](https://en.wikipedia.org/wiki/List_of_poker_hands), from High Card to Royal
+Flush. Hands of the same rank are compared by their grouped cards first and then by kickers. In
+`A-2-3-4-5` the ace is low, so it is the weakest straight. Suits never break a tie: hands of equal
+strength all win.
+
+## Design
+
+![ER diagram](public/images/er-diagram.png)
+
+Dealing a hand:
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant API
+    participant DB as PostgreSQL
+    Client->>API: POST /games/{gameId}/hands
+    API->>DB: Find the game and its deck
+    API->>DB: BEGIN
+    API->>DB: SELECT deck FOR UPDATE
+    alt at least five cards remain
+        API->>DB: Remove five cards from the deck
+        API->>DB: Insert the hand
+        API->>DB: COMMIT
+        API-->>Client: 201 hand
+    else not enough cards
+        API->>DB: ROLLBACK
+        API-->>Client: 422
+    end
 ```
 
-## Running the project
+**The deck row is locked while it changes.** A draw reads the deck, removes cards and writes it
+back. Without a lock, simultaneous requests read the same cards and deal them twice. Drawing and
+shuffling take `SELECT ... FOR UPDATE`, so changes to one deck happen one at a time while other
+decks are unaffected. The hand is saved in the same transaction, so cards never leave the deck
+without being recorded.
+
+**Secure shuffle.** Fisher-Yates using `crypto.randomInt`. `Math.random` is predictable, which is
+unacceptable for dealing cards.
+
+**The evaluator is separate from the framework.** The ranking rules are plain functions in
+`src/utils/ruleset/poker`, independent of HTTP and the database.
+
+**Locking is tested against a real database.** Mocks cannot show a race condition, so the
+end-to-end tests start PostgreSQL with Testcontainers and send concurrent requests.
+
+## Development
+
+Requires Node.js 22, Yarn 1 and Docker.
 
 ```bash
-$ docker compose up
+yarn install
+docker compose up -d postgres
+yarn start:dev
 ```
-
-This should build and run the Postgres database at Port 5432 and the application at Port 3000
-
-## Project setup (running locally)
 
 ```bash
-$ yarn install
+yarn test       # unit tests
+yarn test:e2e   # end-to-end tests (needs Docker)
+yarn test:cov   # coverage
 ```
 
-## Compile and run the project
+## Known limitations
 
-```bash
-# development
-$ yarn run start
-
-# watch mode
-$ yarn run start:dev
-
-# production mode
-$ yarn run start:prod
-```
-
-## Run tests
-
-```bash
-# unit tests
-$ yarn run test
-
-# test coverage
-$ yarn run test:cov
-```
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+- The schema is created by TypeORM's `synchronize`; there are no migrations yet.
+- No authentication: any client can see the hands of any game.
+- Dealing is not idempotent, so a retried request deals a new hand.
