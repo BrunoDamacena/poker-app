@@ -1,3 +1,4 @@
+import './load-env';
 import { DataSource, DataSourceOptions } from 'typeorm';
 import { typeOrmConfig } from './typeorm.config';
 

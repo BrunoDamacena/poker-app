@@ -128,6 +128,7 @@ Requires Node.js 22, Yarn 1 and Docker.
 
 ```bash
 yarn install
+cp .env.example .env
 docker compose up -d postgres
 yarn start:dev
 ```
