@@ -10,7 +10,7 @@ import { evaluate } from './ruleset';
 const POKER_CARDS = 5;
 
 /**
- * Right now, it only validates the lenght of the hand.
+ * Right now, it only validates the length of the hand.
  * In the future, more validations can be added if necessary
  * @param cards
  */
@@ -109,7 +109,7 @@ const compareHands = (handA: EvaluatedHand, handB: EvaluatedHand): number => {
   return 0; // completely equal hands
 };
 
-export function sortHandsByStrenght(
+export function sortHandsByStrength(
   hands: Hand[],
 ): [EvaluatedHand[], string[]] {
   const evaluated: EvaluatedHand[] = [];

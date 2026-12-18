@@ -1,5 +1,5 @@
 import { Suit, Value } from 'src/utils/card.enum';
-import { sortHandsByStrenght } from '../evaluate';
+import { sortHandsByStrength } from '../evaluate';
 import {
   createHand,
   createCard,
@@ -14,7 +14,7 @@ describe('Poker Hand Evaluator - evaluate.ts', () => {
       createCard(Value.KING, Suit.SPADES),
     ]);
 
-    expect(() => sortHandsByStrenght([incompleteHand])).toThrow(
+    expect(() => sortHandsByStrength([incompleteHand])).toThrow(
       'The poker hand must contain five cards',
     );
   });
@@ -22,13 +22,13 @@ describe('Poker Hand Evaluator - evaluate.ts', () => {
   it.each(shouldRankAsCases)(
     '%s → should rank as %s',
     (_, hand, expectedRank) => {
-      const [evaluated] = sortHandsByStrenght([hand]);
+      const [evaluated] = sortHandsByStrength([hand]);
       expect(evaluated[0].rank).toBe(expectedRank);
     },
   );
 
   it.each(shouldCompareHands)('$description', ({ hands, expectedWinner }) => {
-    const [, winners] = sortHandsByStrenght(hands);
+    const [, winners] = sortHandsByStrength(hands);
     expect(winners).toEqual(expect.arrayContaining(expectedWinner));
     expect(winners.length).toBe(expectedWinner.length);
   });

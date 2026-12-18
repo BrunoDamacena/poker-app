@@ -9,6 +9,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { mockCards, mockDeck } from 'src/utils/test/mock-utils';
+import { Suit, Value } from 'src/utils/card.enum';
 
 const deckId = faker.string.uuid();
 
@@ -115,16 +116,25 @@ describe('DeckService', () => {
 
   describe('DeckService.shuffleDeckById', () => {
     it('should shuffle deck', async () => {
-      const deck = mockDeck(deckId, true);
+      // A full deck: a shuffle leaving 52 cards in place is practically impossible.
+      const cards = Object.values(Suit).flatMap((suit) =>
+        Object.values(Value).map((value) => ({ suit, value })),
+      );
+      const deck = { ...mockDeck(deckId), cards: [...cards] };
       lockedFind.mockResolvedValueOnce(deck);
       deckRepo.findOneOrFail.mockResolvedValueOnce(deck);
+
       const response = await service.shuffleDeckById(deck.id);
-      const sameLenght = deck.cards.length === response.cards.length;
-      const differentOrder = deck.cards.some((item, i) => response[i] !== item);
-      expect(sameLenght).toBeTruthy();
-      expect(differentOrder).toBeTruthy();
+
+      expect(response.cards).not.toStrictEqual(cards);
       // expect to have the same cards
-      expect([...deck.cards].sort()).toStrictEqual([...response.cards].sort());
+      expect(response.cards).toEqual(expect.arrayContaining(cards));
+      expect(response.cards).toHaveLength(cards.length);
+      expect(update).toHaveBeenCalledWith(
+        Deck,
+        { id: deckId },
+        { cards: response.cards },
+      );
     });
   });
 });

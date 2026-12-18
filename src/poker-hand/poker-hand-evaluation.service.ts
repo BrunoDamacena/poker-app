@@ -2,7 +2,7 @@ import { Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { Game } from 'src/game/entities/game.entity';
 import { GameService } from 'src/game/game.service';
 import { EVALUATE_ERROR_MESSAGE } from 'src/utils/error-messages';
-import { sortHandsByStrenght } from 'src/utils/ruleset/poker/evaluate';
+import { sortHandsByStrength } from 'src/utils/ruleset/poker/evaluate';
 import { EvaluatedHand } from 'src/utils/ruleset/poker/evaluated-hand-interface';
 
 @Injectable()
@@ -23,7 +23,7 @@ export class PokerHandEvaluationService {
   }> {
     const game = await this.gameService.findById(gameId);
     this.validate(game);
-    const handsEvaluations = sortHandsByStrenght(game.hands);
+    const handsEvaluations = sortHandsByStrength(game.hands);
     const response = {
       hands: [] as Partial<EvaluatedHand>[],
       winners: [] as string[],
