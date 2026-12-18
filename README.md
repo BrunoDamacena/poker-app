@@ -157,3 +157,7 @@ migrations existed has to be recreated once, which deletes its data: `docker com
   step instead.
 - No authentication: any client can see the hands of any game.
 - Dealing is not idempotent, so a retried request deals a new hand.
+
+## License
+
+[MIT](LICENSE)
